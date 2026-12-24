@@ -6,6 +6,7 @@ const axios = require('axios')
 const path = require('path')
 
 const createAssetCache = require('./helpers/assetCache')
+const appPageConfig = require('./helpers/appPageConfig')
 const getLiveDemoPageHandler = require('./handlers/getLiveDemoPage')
 const getLiveDemoWithLinkPageHandler = require('./handlers/getLiveDemoWithLinkPage')
 const getAgentPageHandler = require('./handlers/getAgentPage')
@@ -45,19 +46,56 @@ let appHtmlInflight = null
 let draining = false
 let shuttingDown = false
 
-const fetchAppIndexHtml = function () {
-  return axios.get(ENV.SERVER_URL, {
-    headers: {
-      'Accept': 'text/html'
-    },
-    timeout: 10000
+const fetchText = function (url) {
+  return axios.get(url, {
+    timeout: 30000,
+    responseType: 'text',
+    transformResponse: [data => data]
   })
     .then((res) => {
 
       return res.data
     })
+}
 
+// Fail the fetch when the app page was built or served with the dev config.
+// APP_BUILD_ID (set by the web-app deploy via `kubectl set env`) pins the pod to one build:
+// builds/<id>/index.html is written once and never changes, so CloudFront can't serve a stale copy.
+// Without it (local, first rollout) the root index.html is used as before.
+const appIndexUrl = function (base) {
+  const buildId = process.env.APP_BUILD_ID
 
+  return buildId ? `${base}/builds/${encodeURIComponent(buildId)}/index.html` : base
+}
+
+const fetchAppIndexHtml = function () {
+  const base = ENV.SERVER_URL.replace(/\/$/, '')
+
+  return fetchText(appIndexUrl(base))
+    .then((html) => {
+      if (typeof html !== 'string' || !html) throw new Error('empty app index.html')
+
+      const paths = appPageConfig.sourcesToCheck(html)
+
+      return Promise.all(paths.map((assetPath) => {
+        const request = fetchText(base + assetPath)
+
+        if (assetPath === '/config.json') {
+
+          return request.catch(() => '')
+        }
+
+        return request
+      }))
+        .then((sources) => {
+          if (appPageConfig.isDevConfig(html) || sources.some(appPageConfig.isDevConfig)) {
+
+            throw new Error('app page is running with dev config')
+          }
+
+          return html
+        })
+    })
 }
 
 // Resolves null for anything but a real asset: S3/CloudFront answer missing files with the SPA html.
@@ -264,9 +302,11 @@ app.get('/assets/*', (req, res, next) => {
       }
 
       return fetchAsset(assetPath).then((asset) => {
+        // Missing asset: a real 404, not the SPA page served under a .js URL.
+        // The web-app reloads once on a failed chunk load and then gets the current build.
         if (!asset) {
 
-          next()
+          res.status(404).set('Cache-Control', 'no-store').send('Not found')
           return
         }
 
@@ -279,6 +319,27 @@ app.get('/assets/*', (req, res, next) => {
       })
     })
     .catch(() => next())
+})
+
+// SPA routes (paths without a file extension) when the pod is pinned to a build (APP_BUILD_ID):
+// serve that build's index.html from memory instead of whatever CloudFront has cached at "/".
+// Same headers as the CloudFront app-spa + app-robots functions. Unpinned pods keep proxying as before.
+app.get('*', (req, res, next) => {
+  if (!process.env.APP_BUILD_ID || !appHtmlCache.html || req.path.includes('.')) {
+
+    next()
+    return
+  }
+
+  if (!res.get('X-Robots-Tag') && !/^\/(register|login)\/?$/.test(req.path)) {
+    res.set('X-Robots-Tag', 'noindex')
+  }
+  res.set({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'Origin-Agent-Cluster': '?0'
+  })
+  res.send(appHtmlCache.html)
 })
 
 app.use('*', function (req, res) {
