@@ -342,6 +342,16 @@ app.get('*', (req, res, next) => {
   res.send(appHtmlCache.html)
 })
 
+// A GET for a file (has an extension other than .html, or lives under /.well-known/) that came back as HTML
+function isMissingFile(req, proxyRes) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false
+  // app.use('*') leaves req.path as '/', so read the path from the original URL
+  const pathname = new URL(req.originalUrl, 'http://local').pathname
+  const filePath = /\.[a-z0-9]+$/i.test(pathname) && !/\.html?$/i.test(pathname)
+  if (!filePath && !pathname.startsWith('/.well-known/')) return false
+  return /text\/html/i.test(String(proxyRes.headers['content-type'] || ''))
+}
+
 app.use('*', function (req, res) {
   const url = ENV.SERVER_URL + req.originalUrl
 
@@ -358,6 +368,14 @@ app.use('*', function (req, res) {
     }
   })
     .then(proxyRes => {
+      // CloudFront's SPA function answers every unknown path with index.html. For a file URL
+      // (/llms.txt, /.well-known/ai-catalog.json, /favicon.png …) that is a wrong answer: crawlers and
+      // agents then parse HTML as text or JSON. Send a real 404 instead.
+      if (isMissingFile(req, proxyRes)) {
+        proxyRes.data.destroy()
+        res.status(404).set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).send('Not found\n')
+        return
+      }
       res.set(proxyRes.headers)
       res.status(proxyRes.status)
       proxyRes.data.pipe(res)

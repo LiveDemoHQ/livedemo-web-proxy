@@ -176,6 +176,12 @@ function listenApp(mode) {
         assert.strictEqual(await robotsHeader(warmPort, '/livedemos/x/assets/a.js'), 'noindex, indexifembedded', 'demo pages are noindex, indexifembedded')
         assert.strictEqual(await robotsHeader(warmPort, '/agents/x'), 'noindex, indexifembedded', 'agent pages are noindex, indexifembedded')
         assert.strictEqual(await robotsHeader(warmPort, '/other'), undefined, 'other paths get no robots header')
+        // The upstream answers every path with HTML, like CloudFront's SPA function
+        assert.strictEqual(await status(warmPort, '/llms.txt'), 404, 'a file URL answered with the SPA page is a 404')
+        assert.strictEqual(await status(warmPort, '/.well-known/ai-catalog.json'), 404, 'missing .well-known JSON is a 404')
+        assert.strictEqual(await status(warmPort, '/.well-known/agent'), 404, 'any .well-known path answered with HTML is a 404')
+        assert.strictEqual(await status(warmPort, '/workspace/a/storydemo/b'), 200, 'SPA routes still get the page')
+        assert.strictEqual(await status(warmPort, '/page.html?x=a.json'), 200, '.html paths and query strings are not file URLs')
         process.kill(warm.pid, 'SIGUSR2')
         await waitFor(warmPort, '/readyz', 503)
         const alive = await status(warmPort, '/healthz')
