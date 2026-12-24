@@ -31,7 +31,15 @@ function processLiveDemoLinkUpdates(liveDemo, link) {
 }
 
 
+// Takes JSON text (already JSON.stringify'd) for a <script type="application/ld+json"> block.
+// JSON.stringify keeps "</script>" as is, which would close the block early. < is the same
+// character inside a JSON string, so the text still parses to the same value.
+const jsonForScript = function (jsonText) {
+  return String(jsonText).replace(/</g, '\\u003c')
+}
+
 module.exports = {
   processLiveDemoLinkUpdates,
-  replaceLinkVarsInText
+  replaceLinkVarsInText,
+  jsonForScript
 }

@@ -125,7 +125,7 @@ const handler = function (req, res) {
     <meta name="twitter:player" content="${ENV.STORIES_API}/workspaces/${storyDoc.workspaceId}/stories/${storyDoc._id}/preview?step=1"/>
     <meta name="twitter:player:width" content="480"/>
     <meta name="twitter:player:height" content="242"/>
-    <script type="application/ld+json">${jsonLd}</script>`
+    <script type="application/ld+json">${helpers.jsonForScript(jsonLd)}</script>`
 
       let regexPattern = /([\w\W]+?)\<head\>([\w\W]+)/ig
       let match = regexPattern.exec(cachedHtmlPage)
