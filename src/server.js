@@ -250,6 +250,11 @@ function corsMiddleware(req, res, next) {
 // but their content counts for the page that embeds them (same policy as story-api)
 app.use(['/livedemos', '/agents'], (req, res, next) => {
   res.set('X-Robots-Tag', 'noindex, indexifembedded')
+  // CloudFront (behaviors /livedemos/* and /agents/*, CachingOptimized) keeps a page without Cache-Control
+  // for 24 h. These pages reference the current app bundle, so after a deploy visitors kept the old app
+  // (e.g. "Edit" opened the previous editor). 60 s at the CDN, always revalidated by the browser;
+  // deploy-prod.sh also invalidates both paths once the pods serve the new build.
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=60')
   next()
 })
 

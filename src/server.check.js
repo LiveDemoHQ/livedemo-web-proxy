@@ -23,6 +23,15 @@ function status(port, route) {
     })
 }
 
+function header(port, route, name) {
+    return new Promise((resolve, reject) => {
+        http.get({ hostname: '127.0.0.1', port, path: route, timeout: 1000 }, (res) => {
+            res.resume()
+            resolve(res.headers[name])
+        }).on('error', reject)
+    })
+}
+
 function robotsHeader(port, route) {
     return new Promise((resolve, reject) => {
         http.get({ hostname: '127.0.0.1', port, path: route, timeout: 1000 }, (res) => {
@@ -176,6 +185,7 @@ function listenApp(mode) {
         assert.strictEqual(await robotsHeader(warmPort, '/livedemos/x/assets/a.js'), 'noindex, indexifembedded', 'demo pages are noindex, indexifembedded')
         assert.strictEqual(await robotsHeader(warmPort, '/agents/x'), 'noindex, indexifembedded', 'agent pages are noindex, indexifembedded')
         assert.strictEqual(await robotsHeader(warmPort, '/other'), undefined, 'other paths get no robots header')
+        assert.strictEqual(await header(warmPort, '/livedemos/x', 'cache-control'), 'public, max-age=0, s-maxage=60', 'demo pages stay at most 60 s at the CDN')
         // The upstream answers every path with HTML, like CloudFront's SPA function
         assert.strictEqual(await status(warmPort, '/llms.txt'), 404, 'a file URL answered with the SPA page is a 404')
         assert.strictEqual(await status(warmPort, '/.well-known/ai-catalog.json'), 404, 'missing .well-known JSON is a 404')
