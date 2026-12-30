@@ -21,7 +21,10 @@ const handler = function (req, res) {
   return Promise.resolve()
     .then(async () => {
       return Models.Story.findOne({
-          _id: storyId
+          _id: storyId,
+          // Share tags name the demo and show its first screen: published demos only, not deleted ones
+          isPublished: true,
+          deletedAt: null
         })
         .populate({
           path: 'screens',
@@ -42,6 +45,8 @@ const handler = function (req, res) {
         .lean()
     })
     .then((storyDoc) => {
+        if (!storyDoc) throw Object.assign(new Error('demo is not public'), { quiet: true })
+
       const firstScreen = storyDoc.screens && storyDoc.screens.length && storyDoc.screens[0]
 
       const thumbnailImage = firstScreen.type === ScreenTypes.SCREEN_VIDEO
@@ -155,7 +160,7 @@ const handler = function (req, res) {
       res.send(fullHtmlString)
     })
     .catch((error) => {
-      console.log(error)
+      if (!error.quiet) console.log(error)
 
       let resultResponse
       if (error.resultResponse) {

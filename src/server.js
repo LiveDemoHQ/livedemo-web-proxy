@@ -259,7 +259,8 @@ app.use(['/livedemos', '/agents'], (req, res, next) => {
 })
 
 app.get('/livedemos/:storyId([a-f0-9]{24})', [setupMongo, setupCache], getLiveDemoPageHandler)
-app.get('/livedemos/:storyId([a-f0-9]{24})/links/:linkId([a-f0-9]{24})', [setupMongo, setupCache], getLiveDemoWithLinkPageHandler)
+// Link ids are short-uuids (models/Link.js), not Mongo ids
+app.get('/livedemos/:storyId([a-f0-9]{24})/links/:linkId([A-Za-z0-9]+)', [setupMongo, setupCache], getLiveDemoWithLinkPageHandler)
 app.get('/agents/:agentId([a-f0-9]{24})', [setupMongo, setupCache], getAgentPageHandler)
 
 // Loopback only: web-app deploy-prod.sh calls this in every pod via kubectl exec after the S3 sync.
